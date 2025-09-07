@@ -1,1 +1,5 @@
 GEMINI.md
+.gemini/
+gha-creds-*.json
+.github
+.gitignore
