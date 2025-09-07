@@ -3,3 +3,4 @@ GEMINI.md
 gha-creds-*.json
 .github
 .gitignore
+__pycache__/

@@ -4,6 +4,8 @@ from . import utils
 from . import properties
 from . import ui_panel
 from . import operators
+from . import handlers
+from . import preferences
 
 
 bl_info = {
@@ -55,12 +57,20 @@ def register():
     properties.register()
     ui_panel.register()
     operators.register()
+    preferences.register()
+
+    bpy.app.handlers.load_post.append(handlers.auto_apply_on_load)
+    bpy.app.handlers.render_pre.append(handlers.auto_apply_before_render)
 
 
 def unregister():
+    bpy.app.handlers.load_post.remove(handlers.auto_apply_on_load)
+    bpy.app.handlers.render_pre.remove(handlers.auto_apply_before_render)
+
     operators.unregister()
     ui_panel.unregister()
     properties.unregister()
+    preferences.unregister()
 
     for cls in reversed(classes):
         bpy.utils.unregister_class(cls)

@@ -1,11 +1,16 @@
 import bpy
+from .utils import get_sync_status
 
 class KEYSTONE_PT_MainPanel(bpy.types.Panel):
     bl_label = "keyStone"
     bl_idname = "KEYSTONE_PT_MainPanel"
     bl_space_type = 'PROPERTIES'
     bl_region_type = 'WINDOW'
-    bl_context = "scene"
+    bl_context = "render"
+
+    @classmethod
+    def poll(cls, context):
+        return context.engine in {'CYCLES', 'BLENDER_EEVEE'}
 
     def draw(self, context):
         layout = self.layout
@@ -13,7 +18,9 @@ class KEYSTONE_PT_MainPanel(bpy.types.Panel):
         keystone_props = scene.keystone
 
         layout.prop(keystone_props, "manifest_path")
-        layout.label(text="Status: [Status Placeholder]")
+        
+        status, icon = get_sync_status(context)
+        layout.label(text=f"Status: {status}", icon=icon)
         
         layout.prop(keystone_props, "active_preset", text="Preset")
 

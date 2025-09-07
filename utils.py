@@ -4,12 +4,10 @@ import os
 
 def get_scene_render_settings(scene):
     """
-    Captures key properties from scene.render, scene.cycles, and scene.eevee 
-    into a serializable dictionary for JSON storage.
+    Captures key properties from scene.render and the active render engine
+    (Cycles or Eevee) into a serializable dictionary for JSON storage.
     """
     render = scene.render
-    cycles = scene.cycles
-    eevee = scene.eevee
     image_settings = render.image_settings
 
     settings = {
@@ -27,62 +25,62 @@ def get_scene_render_settings(scene):
             "file_format": image_settings.file_format,
             "color_mode": image_settings.color_mode,
             "quality": image_settings.quality,
-        },
-        "cycles": {
+        }
+    }
+
+    if render.engine == 'CYCLES':
+        cycles = scene.cycles
+        settings["cycles"] = {
             "samples": cycles.samples,
             "preview_samples": cycles.preview_samples,
             "use_denoising": cycles.use_denoising,
             "denoiser": cycles.denoiser,
             "device": cycles.device,
             "feature_set": cycles.feature_set,
-        },
-        "eevee": {
+        }
+    elif render.engine == 'BLENDER_EEVEE':
+        eevee = scene.eevee
+        settings["eevee"] = {
             "taa_render_samples": eevee.taa_render_samples,
             "use_gtao": eevee.use_gtao,
             "gtao_distance": eevee.gtao_distance,
             "use_ssr": eevee.use_ssr,
             "use_bloom": eevee.use_bloom,
         }
-    }
     return settings
 
 
 def set_scene_render_settings(scene, settings_dict):
     """
-    Applies key-value pairs from a dictionary back to the scene's render, 
-    cycles, and eevee settings, safely handling missing attributes.
+    Applies key-value pairs from a dictionary back to the scene's render and
+    active render engine settings, safely handling missing attributes.
     """
-    
-    # Process render settings
+    render = scene.render
+
+    # Process render settings (common to all engines)
     if 'render' in settings_dict:
         render_settings = settings_dict['render']
-        render_obj = scene.render
-        image_settings_obj = render_obj.image_settings
+        image_settings_obj = render.image_settings
         
         for key, value in render_settings.items():
-            # Properties on scene
             if key in ('frame_start', 'frame_end', 'frame_step'):
                 if hasattr(scene, key):
                     setattr(scene, key, value)
-            # Properties on ImageFormatSettings
             elif key in ('file_format', 'color_mode', 'quality'):
                  if hasattr(image_settings_obj, key):
                     setattr(image_settings_obj, key, value)
-            # Properties on RenderSettings
             else:
-                if hasattr(render_obj, key):
-                    setattr(render_obj, key, value)
+                if hasattr(render, key):
+                    setattr(render, key, value)
 
-    # Process cycles settings
-    if 'cycles' in settings_dict and scene.cycles:
+    # Process engine-specific settings
+    if render.engine == 'CYCLES' and 'cycles' in settings_dict:
         cycles_settings = settings_dict['cycles']
         cycles_obj = scene.cycles
         for key, value in cycles_settings.items():
             if hasattr(cycles_obj, key):
                 setattr(cycles_obj, key, value)
-
-    # Process eevee settings
-    if 'eevee' in settings_dict and scene.eevee:
+    elif render.engine == 'BLENDER_EEVEE' and 'eevee' in settings_dict:
         eevee_settings = settings_dict['eevee']
         eevee_obj = scene.eevee
         for key, value in eevee_settings.items():
@@ -162,3 +160,60 @@ def get_presets_enum(self, context):
         items.append(("NONE", "No Presets Found", "No presets were found in the manifest file."))
 
     return items
+
+def compare_settings(dict1, dict2):
+    """
+    Performs a deep comparison of two dictionaries.
+    Returns True if they are identical, False otherwise.
+    """
+    return dict1 == dict2
+
+def get_sync_status(context):
+    """
+    Compares the current scene settings with the selected preset and returns a status.
+    """
+    keystone_props = context.scene.keystone
+    manifest_path = keystone_props.manifest_path
+    active_preset = keystone_props.active_preset
+
+    if not manifest_path or active_preset == 'NONE':
+        return ('UNLINKED', 'QUESTION')
+
+    # Get current scene settings
+    current_settings = get_scene_render_settings(context.scene)
+
+    # Get preset settings from manifest
+    manifest_handler = ManifestHandler(manifest_path)
+    manifest_data = manifest_handler.read_manifest()
+
+    if manifest_data and 'presets' in manifest_data:
+        preset_settings = manifest_data['presets'].get(active_preset)
+        if preset_settings:
+            # Compare settings
+            if compare_settings(current_settings, preset_settings):
+                return ('SYNCED', 'CHECKMARK')
+            else:
+                return ('MODIFIED', 'INFO')
+
+    # This case handles if the preset is not found in the manifest for some reason
+    return ('UNLINKED', 'QUESTION')
+
+def apply_preset(context):
+    """Applies the selected preset to the scene."""
+    scene = context.scene
+    keystone_props = scene.keystone
+    manifest_path = keystone_props.manifest_path
+    active_preset = keystone_props.active_preset
+
+    if not manifest_path or active_preset == 'NONE':
+        return False
+
+    manifest_handler = ManifestHandler(manifest_path)
+    manifest_data = manifest_handler.read_manifest()
+
+    if manifest_data and 'presets' in manifest_data:
+        preset_settings = manifest_data['presets'].get(active_preset)
+        if preset_settings:
+            set_scene_render_settings(scene, preset_settings)
+            return True
+    return False
